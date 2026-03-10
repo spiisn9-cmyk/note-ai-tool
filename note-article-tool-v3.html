@@ -1,0 +1,972 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>note記事AIライター｜カテゴリ分析×AI記事全自動生成</title>
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js"></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@400;700;900&display=swap" rel="stylesheet">
+  <style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body { background: #F0F5FF; font-family: 'Noto Sans JP', 'Hiragino Sans', sans-serif; }
+    #root { min-height: 100vh; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+
+
+const C = {
+  bg:"#F0F5FF", white:"#FFFFFF", border:"#D6E4FF",
+  text:"#2D3A6B", mid:"#6B7CB3", soft:"#A8B5D8",
+  lav:"#B5A9F5", lavBg:"#EAE7FF", lavDk:"#7B6FD6",
+  mint:"#7FD9C3", mintBg:"#D4F5EE", mintDk:"#3DB89E",
+  peach:"#FFBFA0", peachBg:"#FFE9DF", peachDk:"#E07A50",
+  blue:"#7EB8F7", blueBg:"#D6EAFF", blueDk:"#4A90D9",
+  gold:"#FFD97D", goldBg:"#FFF8DC", goldDk:"#C49A00",
+  red:"#FF8FA3", redBg:"#FFE4EA", redDk:"#CC3355",
+};
+
+// ── note公式30万件分析データ（2025年最新）──
+// 出典: note株式会社プレスリリース 2026年1月
+const CATEGORIES = [
+  {
+    id:"ai",
+    icon:"🤖",
+    label:"AI・テクノロジー活用",
+    demand:5,       // 需要スコア(1-5)
+    competition:3,  // 競合スコア(1-5) 低いほど狙い目
+    growth:"+187%", // 前年比売上成長率
+    avgPrice:1980,
+    badge:"🔥 急成長No.1",
+    badgeColor: C.redDk,
+    badgeBg: C.redBg,
+    insight:"ChatGPT・Claude等の活用術が爆発的に売れている。初心者向け解説は競合少なく今が参入好機。",
+    hotTopics:["ChatGPT副業活用術","Claude APIの使い方","AI画像生成完全ガイド","Perplexityで調査時短","生成AIプロンプト集"],
+    titlePatterns:["【初心者でも】AIで〇〇を自動化する方法","〇〇をAIに任せたら月×万円節約できた話","ChatGPTで△△する完全マニュアル"],
+  },
+  {
+    id:"sns",
+    icon:"📱",
+    label:"SNS・コンテンツ運用",
+    demand:5,
+    competition:3,
+    growth:"+142%",
+    avgPrice:1680,
+    badge:"📈 急成長No.2",
+    badgeColor: C.peachDk,
+    badgeBg: C.peachBg,
+    insight:"X(Twitter)・Instagram・ThreadsのフォロワーUP術が常に需要高。具体的な数字を出した体験談が売れる。",
+    hotTopics:["Xフォロワー1000人達成ロードマップ","Instagramリール爆伸び戦略","Threads完全攻略","ショート動画台本テンプレ集","バズる投稿の構成法則"],
+    titlePatterns:["フォロワー〇人から△△万円稼いだ方法","【実績公開】×ヶ月で○○人増やしたSNS戦略","〇〇を投稿し続けたら起きたこと"],
+  },
+  {
+    id:"fukugyou",
+    icon:"💰",
+    label:"副業・在宅ワーク",
+    demand:5,
+    competition:4,
+    growth:"+98%",
+    avgPrice:1480,
+    badge:"💡 定番人気",
+    badgeColor: C.goldDk,
+    badgeBg: C.goldBg,
+    insight:"競合多いが需要も最大級。「再現性」と「具体的な数字」があれば差別化できる。ニッチ副業ほど売れやすい。",
+    hotTopics:["Webライター月10万円達成法","Amazon輸出副業マニュアル","動画編集で稼ぐロードマップ","在宅翻訳の始め方","メルカリせどり完全攻略"],
+    titlePatterns:["【月収公開】〇〇副業で△万円稼ぐ全手順","会社員が×ヶ月で副業○万円達成した話","初心者でも月5万円稼げる〇〇の始め方"],
+  },
+  {
+    id:"ikuji",
+    icon:"👶",
+    label:"育児・教育",
+    demand:4,
+    competition:2,
+    growth:"+134%",
+    avgPrice:1280,
+    badge:"⭐ 穴場カテゴリ",
+    badgeColor: C.mintDk,
+    badgeBg: C.mintBg,
+    insight:"新規参入者が売上上位を占める超穴場。専門家でなくても「ママの実体験」が強い武器になる。",
+    hotTopics:["イヤイヤ期を乗り越えた15の方法","幼児英語を自宅で始める完全ガイド","小学校受験準備ノート","子どもの睡眠問題を解決した記録","モンテッソーリ自宅実践法"],
+    titlePatterns:["〇歳の子どもに試した△△が効果抜群だった話","ワンオペ育児でも実践できる〇〇術","子どもの〇〇問題を解決した全記録"],
+  },
+  {
+    id:"money",
+    icon:"💹",
+    label:"金融・資産形成",
+    demand:4,
+    competition:3,
+    growth:"+76%",
+    avgPrice:2180,
+    badge:"💰 高単価カテゴリ",
+    badgeColor: C.goldDk,
+    badgeBg: C.goldBg,
+    insight:"平均単価が最も高いカテゴリの一つ。NISAや新NISA関連が特に伸びている。初心者向け解説が売れる。",
+    hotTopics:["新NISA完全攻略ガイド2025","インデックス投資の始め方","iDeCo節税シミュレーション","高配当株ポートフォリオ公開","FX初心者が絶対やらない失敗"],
+    titlePatterns:["年収〇〇万円が△△年でFIRE達成した投資法","【新NISA対応】初心者でも失敗しない投資の始め方","〇〇するだけで年間△万円節税できた話"],
+  },
+  {
+    id:"career",
+    icon:"🧑‍💼",
+    label:"キャリア・転職",
+    demand:4,
+    competition:3,
+    growth:"+67%",
+    avgPrice:1580,
+    badge:"📊 安定需要",
+    badgeColor: C.blueDk,
+    badgeBg: C.blueBg,
+    insight:"転職・昇進・副業開始など人生の転機に購入される。「実体験+具体的な年収アップ額」が売れる鉄板パターン。",
+    hotTopics:["未経験からエンジニア転職の全記録","年収200万アップした転職戦略","30代からのキャリアチェンジ体験談","フリーランス独立1年目の全収支公開","職務経歴書テンプレ集"],
+    titlePatterns:["〇〇から△△へ転職して年収×万アップした全記録","【体験談】未経験から〇〇になるまでの道のり","転職エージェントに教えてもらった〇〇の裏側"],
+  },
+  {
+    id:"beauty",
+    icon:"💪",
+    label:"ダイエット・美容・健康",
+    demand:4,
+    competition:4,
+    growth:"+52%",
+    avgPrice:980,
+    badge:"📌 競合注意",
+    badgeColor: C.lavDk,
+    badgeBg: C.lavBg,
+    insight:"競合は多いが需要も安定。「〇kg減量した体験記」など数字と写真付きの実体験が他と差別化できる。",
+    hotTopics:["3ヶ月で-8kg達成したダイエット全記録","糖質制限を続けるコツと挫折しない方法","30代からの筋トレ完全ガイド","敏感肌でも使えるスキンケア術","プロテイン初心者ガイド"],
+    titlePatterns:["〇ヶ月で△kg痩せた私がやったこと全部","【写真あり】〇〇を続けたら体が変わった話","失敗しないダイエット〇〇の完全マニュアル"],
+  },
+  {
+    id:"writing",
+    icon:"✍️",
+    label:"ライティング・ブログ",
+    demand:3,
+    competition:3,
+    growth:"+43%",
+    avgPrice:1280,
+    badge:"🎯 安定ニッチ",
+    badgeColor: C.mintDk,
+    badgeBg: C.mintBg,
+    insight:"ブログ・記事執筆のノウハウ。SEO記事の書き方テンプレや、文章術の体系化された解説が売れる。",
+    hotTopics:["月間10万PVブログの記事構成テンプレ","SEOライティング完全マニュアル","読まれる文章の7つの法則","Webライター提案文テンプレ集","ブログ収益化ロードマップ"],
+    titlePatterns:["〇〇PVブログ運営者が教える記事構成の全て","【テンプレ付き】売れるWebライターになる方法","読者が最後まで読む文章を書く〇つのコツ"],
+  },
+  {
+    id:"spiritual",
+    icon:"🔮",
+    label:"占い・スピリチュアル",
+    demand:3,
+    competition:2,
+    growth:"+89%",
+    avgPrice:1480,
+    badge:"✨ 穴場急成長",
+    badgeColor: C.lavDk,
+    badgeBg: C.lavBg,
+    insight:"有料転換率が20〜30%と全カテゴリ中最高クラス。専門知識より「体験談・読み物スタイル」が売れる特殊市場。",
+    hotTopics:["2025年〇〇座の運勢完全版","引き寄せの法則を実践した1年間の記録","タロット初心者が独学で読めるようになった方法","アファメーション100選","数秘術で見る自分の使命"],
+    titlePatterns:["〇〇座が2025年に絶対やるべきこと","引き寄せで△△が現実になった私の体験談","スピリチュアルに目覚めてから人生が変わった話"],
+  },
+  {
+    id:"lifestyle",
+    icon:"🏠",
+    label:"ライフスタイル・整理収納",
+    demand:3,
+    competition:2,
+    growth:"+61%",
+    avgPrice:880,
+    badge:"🌿 参入しやすい",
+    badgeColor: C.mintDk,
+    badgeBg: C.mintBg,
+    insight:"競合少なく参入しやすい。ミニマリスト・丁寧な暮らし系は写真映えするテーマで集客しやすい。",
+    hotTopics:["ミニマリストが手放した200のもの","片付けられない私が変わった〇つのルール","一人暮らし節約術完全版","時短家事で自由時間を3時間作る方法","北欧インテリアの作り方"],
+    titlePatterns:["〇〇を手放したら人生が軽くなった話","汚部屋から脱出した私の片付け全記録","家事を半分にした〇つの仕組み化"],
+  },
+];
+
+async function callAI(userPrompt, maxTokens, apiKey, systemPrompt) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: maxTokens || 1500,
+      system: systemPrompt || "あなたはJSONのみを返すアシスタントです。コードブロック（```）は絶対に使わず、JSONだけを返してください。",
+      messages: [{ role: "user", content: userPrompt }],
+    }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  return data.content?.[0]?.text ?? "";
+}
+
+// ── Web検索付きAI分析 ──
+async function callAIWithSearch(userPrompt, apiKey) {
+  const res = await fetch("https://api.anthropic.com/v1/messages", {
+    method: "POST",
+    headers: {
+      "Content-Type": "application/json",
+      "x-api-key": apiKey,
+      "anthropic-version": "2023-06-01",
+    },
+    body: JSON.stringify({
+      model: "claude-sonnet-4-20250514",
+      max_tokens: 2000,
+      system: "あなたはnoteマーケット分析の専門家です。Web検索で最新情報を取得し、JSONのみを返してください。コードブロック（```）は絶対に使わないでください。",
+      tools: [{ type: "web_search_20250305", name: "web_search" }],
+      messages: [{ role: "user", content: userPrompt }],
+    }),
+  });
+  const data = await res.json();
+  if (data.error) throw new Error(data.error.message);
+  // テキストブロックのみ抽出
+  const text = (data.content || [])
+    .filter(b => b.type === "text")
+    .map(b => b.text)
+    .join("");
+  return text;
+}
+
+function toJSON(raw) {
+  try {
+    const s = raw.replace(/```[a-z]*/gi, "").trim();
+    const i1 = s.indexOf("{"), i2 = s.indexOf("[");
+    if (i1 < 0 && i2 < 0) return null;
+    const start = i1 < 0 ? i2 : i2 < 0 ? i1 : Math.min(i1, i2);
+    const chunk = s.slice(start);
+    const end = Math.max(chunk.lastIndexOf("}"), chunk.lastIndexOf("]"));
+    if (end < 0) return null;
+    return JSON.parse(chunk.slice(0, end + 1));
+  } catch { return null; }
+}
+
+// ── UIコンポーネント ──
+function ScoreBar({ score, max = 5, color }) {
+  return (
+    <div style={{ display:"flex", gap:3 }}>
+      {Array.from({ length: max }).map((_, i) => (
+        <div key={i} style={{ width:14, height:6, borderRadius:3, background: i < score ? color : "#E8EFFE" }} />
+      ))}
+    </div>
+  );
+}
+
+function Btn({ label, onClick, disabled, loading, color }) {
+  const bg = disabled || loading ? "#c8d4f0" : (color || C.lavDk);
+  return (
+    <button onClick={onClick} disabled={disabled || loading} style={{
+      width:"100%", padding:"13px", border:"none", borderRadius:12,
+      background: bg, color: disabled || loading ? "#8899cc" : "#fff",
+      fontSize:14, fontWeight:700, cursor: disabled || loading ? "not-allowed" : "pointer",
+      fontFamily:"inherit", display:"flex", alignItems:"center", justifyContent:"center", gap:8,
+    }}>
+      {loading && <span style={{ width:14, height:14, borderRadius:"50%", border:"2px solid rgba(255,255,255,0.3)", borderTopColor:"#fff", display:"inline-block", animation:"spin 0.7s linear infinite" }} />}
+      {label}
+    </button>
+  );
+}
+
+function BackBtn({ onClick, label }) {
+  return (
+    <button onClick={onClick} style={{ padding:"12px 18px", border:`1px solid ${C.border}`, borderRadius:12, background:C.white, color:C.mid, cursor:"pointer", fontFamily:"inherit", fontSize:13 }}>
+      {label || "← 戻る"}
+    </button>
+  );
+}
+
+function Steps({ current }) {
+  const labels = ["カテゴリ分析","企画選択","構成確認","本文執筆","販売設定"];
+  return (
+    <div style={{ display:"flex", alignItems:"center", marginBottom:24 }}>
+      {labels.map((lb, i) => {
+        const done = i < current, active = i === current;
+        return (
+          <div key={i} style={{ display:"flex", alignItems:"center", flex: i < labels.length-1 ? 1 : 0 }}>
+            <div style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:3 }}>
+              <div style={{ width:28, height:28, borderRadius:"50%", fontSize:11, fontWeight:800, display:"flex", alignItems:"center", justifyContent:"center", background: done?C.mint:active?C.lav:"#E8EFFE", border:`2px solid ${done?C.mintDk:active?C.lavDk:C.border}`, color: done?C.mintDk:active?C.lavDk:C.soft }}>{done?"✓":i+1}</div>
+              <span style={{ fontSize:9, color:active?C.lavDk:done?C.mintDk:C.soft, fontWeight:active?700:400, whiteSpace:"nowrap" }}>{lb}</span>
+            </div>
+            {i < labels.length-1 && <div style={{ flex:1, height:2, margin:"0 4px 14px", background:done?C.mint:"#E8EFFE" }} />}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function CopyBtn({ text }) {
+  const [ok, setOk] = useState(false);
+  return (
+    <button onClick={() => { navigator.clipboard?.writeText(text); setOk(true); setTimeout(()=>setOk(false),2000); }} style={{ fontSize:11, padding:"3px 10px", borderRadius:8, border:`1px solid ${ok?C.mint:C.border}`, background:ok?C.mintBg:C.bg, color:ok?C.mintDk:C.mid, cursor:"pointer", fontFamily:"inherit" }}>
+      {ok ? "✓ コピー済み" : "📋 コピー"}
+    </button>
+  );
+}
+
+// ── 稼ぐコツパネル ──
+function TipsPanel({ avgPrice }) {
+  const [open, setOpen] = useState(false);
+  const fmt = n => `¥${Number(n||1480).toLocaleString()}`;
+  const tabs = [
+    {
+      id:"sns", label:"📱 集客", color:"#3DB89E", bg:"#D4F5EE",
+      tips:[
+        { title:"Xにリード文を無料投稿", body:"記事の冒頭（無料部分）だけをXに投稿し「続きはnoteで→リンク」と添える。出し惜しみせず9割見せるのが鉄則" },
+        { title:"ハッシュタグはX・note両方に", body:"noteとXは別プラットフォーム。同じ記事でも両方にハッシュタグをつけることで露出が2倍になる" },
+        { title:"プロフィールにnoteリンクを貼る", body:"フォロワーが増えるたびに自動集客。やっていない人が意外と多い。今すぐ設定を" },
+      ]
+    },
+    {
+      id:"title", label:"📝 タイトル", color:"#7B6FD6", bg:"#EAE7FF",
+      tips:[
+        { title:"数字を必ず入れる", body:"「副業の始め方」より「3ヶ月で月5万円達成した7手順」の方がクリック率3倍。具体的な数字が信頼を生む" },
+        { title:"ターゲットを絞り込む", body:"「誰でも」より「会社員が」「30代ママが」と絞った方が刺さる。広く狙うと誰にも届かない" },
+        { title:"価格は" + fmt(avgPrice) + "前後が最強", body:"安すぎると「安物」感で逆に売れない。高すぎると離脱。カテゴリ平均±20%が成約率ピーク" },
+      ]
+    },
+    {
+      id:"mindset", label:"🧠 継続", color:"#E07A50", bg:"#FFE9DF",
+      tips:[
+        { title:"80点で出す・100点を待たない", body:"完璧な記事1本より普通の記事10本の方が圧倒的に売れる。公開しなければ売上はゼロ" },
+        { title:"1本売れなくても諦めない", body:"安定するのは10〜30本公開後。初売上まで平均2〜4週間かかるのが普通" },
+        { title:"週2〜3本ペースが現実的", body:"毎日は燃え尽きる。週2〜3本を3ヶ月続けると30本になり、月1〜3万円ラインに到達する" },
+      ]
+    },
+    {
+      id:"roadmap", label:"🗺️ 収益", color:"#C49A00", bg:"#FFF8DC",
+      tips:[
+        { title:"1ヶ月目：まず1本売る体験を", body:"売上金額より「売れた」という体験が重要。初売上で継続できる人と諦める人が分かれる" },
+        { title:"3ヶ月目：同ジャンル10本で月1万円", body:"同ジャンルに記事が増えると相互リンクが機能しPVが雪だるま式に増える。ジャンルを絞ること" },
+        { title:"6ヶ月目：メンバーシップで安定収入", body:"記事販売は波がある。フォロワー1,000人を超えたらメンバーシップ月額980円で安定した月収に" },
+      ]
+    },
+  ];
+  const [activeTab, setActiveTab] = useState("sns");
+  const active = tabs.find(t=>t.id===activeTab);
+
+  return (
+    <div style={{ marginBottom:16 }}>
+      <button onClick={()=>setOpen(o=>!o)} style={{ width:"100%", display:"flex", justifyContent:"space-between", alignItems:"center", padding:"11px 16px", background:"#FFF8DC", border:"1.5px solid #FFD97D", borderRadius:open?"14px 14px 0 0":14, cursor:"pointer", fontFamily:"inherit" }}>
+        <span style={{ fontSize:13, fontWeight:800, color:"#C49A00" }}>💡 noteで稼ぐコツ（集客・タイトル・継続・収益）</span>
+        <span style={{ fontSize:14, color:"#C49A00", transition:"transform 0.2s", transform:open?"rotate(180deg)":"none" }}>▼</span>
+      </button>
+      {open && (
+        <div style={{ background:"#FFFDF0", border:"1.5px solid #FFD97D", borderTop:"none", borderRadius:"0 0 14px 14px", padding:16 }}>
+          {/* タブ */}
+          <div style={{ display:"flex", gap:6, marginBottom:14, flexWrap:"wrap" }}>
+            {tabs.map(t=>(
+              <button key={t.id} onClick={()=>setActiveTab(t.id)} style={{ padding:"6px 13px", borderRadius:20, fontSize:12, fontWeight:700, border:`1.5px solid ${activeTab===t.id ? t.color : "#E8E0C0"}`, background:activeTab===t.id ? t.bg : "#FFFDF0", color:activeTab===t.id ? t.color : "#A09070", fontFamily:"inherit", cursor:"pointer" }}>
+                {t.label}
+              </button>
+            ))}
+          </div>
+          {/* コンテンツ */}
+          <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+            {active.tips.map((tip,i)=>(
+              <div key={i} style={{ background:"white", borderRadius:12, padding:"12px 14px", borderLeft:`3px solid ${active.color}` }}>
+                <div style={{ fontSize:13, fontWeight:800, color:active.color, marginBottom:4 }}>{tip.title}</div>
+                <div style={{ fontSize:12, color:"#5A5040", lineHeight:1.7 }}>{tip.body}</div>
+              </div>
+            ))}
+          </div>
+          {/* 失敗パターン */}
+          <div style={{ marginTop:12, background:"#FFF0F0", border:"1px solid #FFBBBB", borderRadius:12, padding:"10px 14px" }}>
+            <div style={{ fontSize:11, fontWeight:800, color:"#CC3355", marginBottom:8 }}>⛔ 売れない人の共通パターン</div>
+            {["公開して「あとは待つだけ」にする → noteは検索流入が弱い。自分で集客しないと誰にも届かない","完璧を目指して公開しない → 80点の記事10本 > 100点の記事1本","1本売れなかったら諦める → 安定するのは10〜30本公開後。継続が唯一の正解"].map((s,i)=>(
+              <div key={i} style={{ fontSize:11, color:"#CC3355", padding:"4px 0", borderBottom:i<2?"1px dashed #FFBBBB":"none", lineHeight:1.6 }}>✗ {s}</div>
+            ))}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ── メインコンポーネント ──
+window.__AppComponent = function NoteTool() {
+  const [step, setStep]       = useState(0);
+  const [apiKey, setApiKey]   = useState("");
+  const [category, setCat]    = useState(null);
+  const [ideas, setIdeas]     = useState([]);
+  const [chosen, setChosen]   = useState(null);
+  const [sections, setSecs]   = useState([]);
+  const [title, setTitle]     = useState("");
+  const [body, setBody]       = useState("");
+  const [price, setPrice]     = useState(980);
+  const [catchCopy, setCatch] = useState("");
+  const [hashtags, setTags]   = useState("");
+  const [prog, setProg]       = useState({ cur:0, total:0 });
+  const [busy, setBusy]       = useState(false);
+  const [err, setErr]         = useState("");
+  const [sortBy, setSortBy]   = useState("growth"); // growth | demand | competition
+  const [trendData, setTrendData] = useState(null);   // AIリアルタイム分析結果
+  const [trendLoading, setTrendLoading] = useState(false);
+  const [trendError, setTrendError]     = useState("");
+  const [lastUpdated, setLastUpdated]   = useState(null);
+
+  const go = async (fn) => {
+    setBusy(true); setErr("");
+    try { await fn(); }
+    catch (e) { setErr(e.message); }
+    finally { setBusy(false); }
+  };
+
+  // リアルタイムトレンド分析
+  const analyzeLatestTrends = async () => {
+    setTrendLoading(true);
+    setTrendError("");
+    try {
+      const today = new Date().toLocaleDateString("ja-JP");
+      const raw = await callAIWithSearch(
+        `${today}時点でのnote有料記事の最新トレンドをWeb検索で調べてください。
+
+以下の10カテゴリそれぞれについて、直近の売れ行き・トレンドスコア（1-10）・注目トピック2つを調査してください：
+ai（AI・テクノロジー）、sns（SNS・コンテンツ運用）、fukugyou（副業・在宅ワーク）、ikuji（育児・教育）、money（金融・資産形成）、career（キャリア・転職）、beauty（ダイエット・美容）、writing（ライティング・ブログ）、spiritual（占い・スピリチュアル）、lifestyle（暮らし・整理収納）
+
+以下のJSONのみを返してください（コードブロック不要）:
+{"updatedAt":"${today}","summary":"一言で今のnoteトレンドを表す（30文字以内）","hotCategory":"今最も注目すべきカテゴリID","categories":{"ai":{"trendScore":数値1-10,"hotTopics":["トピック1","トピック2"],"signal":"上昇/安定/下降"},"sns":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"fukugyou":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"ikuji":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"money":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"career":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"beauty":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"writing":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"spiritual":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"},"lifestyle":{"trendScore":数値,"hotTopics":["t1","t2"],"signal":"上昇/安定/下降"}}}`,
+        apiKey
+      );
+      const p = toJSON(raw);
+      if (!p || !p.categories) throw new Error("分析データの取得に失敗しました");
+      setTrendData(p);
+      setLastUpdated(new Date());
+    } catch(e) {
+      setTrendError(e.message);
+    } finally {
+      setTrendLoading(false);
+    }
+  };
+
+  const step0 = () => go(async () => {
+    const raw = await callAI(
+      `カテゴリ「${category.label}」でnote有料記事として2025年に売れる企画を5つ提案してください。\n\nこのカテゴリの売れ筋トピック：${category.hotTopics.join("、")}\n売れるタイトルパターン：${category.titlePatterns.join(" / ")}\n推奨価格帯：¥${category.avgPrice}\n\nJSON配列のみ返してください（コードブロック不要）:\n[{"title":"具体的なタイトル（売れるパターンを参考に）","target":"ターゲット読者（具体的に）","hook":"購入したくなる一言ベネフィット","price":推奨価格数値,"sellPoint":"この企画が売れる理由","difficulty":"初心者/中級者/上級者"}]`,
+      1800, apiKey
+    );
+    const p = toJSON(raw);
+    if (!p || !Array.isArray(p)) throw new Error("企画生成に失敗しました。もう一度押してください。\n返答: " + raw.slice(0,120));
+    setIdeas(p); setChosen(null); setStep(1);
+  });
+
+  const step1 = () => go(async () => {
+    const raw = await callAI(
+      `以下の企画でnote記事の章構成を作ってください。\nタイトル:${chosen.title}\nターゲット:${chosen.target}\nカテゴリ:${category.label}\n\nJSONのみ返してください:\n{"title":"完成タイトル（売れるパターンで）","sections":[{"id":1,"heading":"リード文（無料公開）","type":"lead","points":["悩みへの共感","解決の予告"]},{"id":2,"heading":"第1章タイトル","type":"paid","points":["ポイント1","ポイント2","ポイント3"]},{"id":3,"heading":"第2章タイトル","type":"paid","points":["ポイント1","ポイント2"]},{"id":4,"heading":"第3章タイトル","type":"paid","points":["ポイント1","ポイント2"]},{"id":5,"heading":"第4章タイトル","type":"paid","points":["ポイント1","ポイント2"]},{"id":6,"heading":"まとめ・行動リスト","type":"paid","points":["まとめ1","読者への宿題"]}]}`,
+      2000, apiKey
+    );
+    const p = toJSON(raw);
+    if (!p || !p.sections) throw new Error("構成生成に失敗しました。もう一度押してください。\n返答: " + raw.slice(0,120));
+    setSecs(p.sections); setTitle(p.title || chosen.title); setPrice(chosen.price || category.avgPrice); setStep(2);
+  });
+
+  const step2 = () => go(async () => {
+    setBody(""); setProg({ cur:0, total:sections.length });
+    let full = "";
+    for (let i = 0; i < sections.length; i++) {
+      const sec = sections[i];
+      setProg({ cur:i+1, total:sections.length });
+      const isLead = sec.type==="lead";
+      const isLast = i===sections.length-1;
+      const hint = isLead
+        ? "400〜600文字。読者の悩みに深く共感し「この記事を読めば解決できる」と確信させる。感情に訴える書き方で。マークダウン（##や**や---）は絶対に使わずプレーンテキストで。"
+        : isLast ? "400〜600文字のまとめ。学んだことの箇条書き＋読者が今日からできる具体的な行動リスト3つ＋応援メッセージ。マークダウン（##や**や---）は絶対に使わずプレーンテキストで。箇条書きは・や▶を使う。"
+        : "700〜1000文字。概念説明→なぜ重要か→具体的なステップ→実際の事例（数字を入れる）の順で書く。読者が「自分もできそう」と感じる再現性を重視。マークダウン（##や**や---）は絶対に使わないこと。見出しは【タイトル】形式、箇条書きは・や▶、強調は「」で表現すること。";
+      const txt = await callAI(
+        `note記事「${title}」の章「${sec.heading}」を執筆してください。\nポイント:${sec.points.join("、")}\n指示:${hint}\nこの章の本文だけをマークダウンで出力してください。`,
+        1300, apiKey,
+        "あなたはnoteで売れる記事を書くプロのライターです。読者の心に刺さる、具体的で再現性の高い文章を書いてください。【重要】マークダウン記法（##、**、---など）は一切使わないでください。見出しは【】や◆で、強調は「」や！で表現してください。noteにそのまま貼り付けられるプレーンテキストで書いてください。"
+      );
+      if (i===1 && sections[0]?.type==="lead") full += "\n\n────────────────────\n🔒 ここから有料公開\n────────────────────\n\n";
+      const cleaned = txt.replace(/\\n/g, "\n").replace(/\\t/g, "  ");
+      full += cleaned + "\n\n";
+      setBody(full);
+    }
+    setStep(3);
+  });
+
+  const step3 = () => go(async () => {
+    const raw = await callAI(
+      `note記事「${title}」カテゴリ「${category.label}」の販売メタ情報をJSONのみで:\n{"catchCopy":"購入を後押しする一言（20文字以内・数字か感情訴求）","hashtags":"#${category.label.replace(/・/g,"　#")} #note #有料記事 #ノウハウ #副業"}`,
+      400, apiKey
+    );
+    const p = toJSON(raw);
+    if (p) { setCatch(p.catchCopy||""); setTags(p.hashtags||""); }
+    setStep(4);
+  });
+
+  const reset = () => { setStep(0); setCat(null); setIdeas([]); setChosen(null); setSecs([]); setTitle(""); setBody(""); setPrice(980); setCatch(""); setTags(""); setErr(""); };
+  const wc = body.replace(/\s/g,"").length;
+  const fmt = n => `¥${Number(n).toLocaleString()}`;
+
+  // カテゴリソート
+  const sortedCats = [...CATEGORIES].sort((a,b) => {
+    if (sortBy==="growth") return parseInt(b.growth)-parseInt(a.growth);
+    if (sortBy==="demand") return b.demand-a.demand;
+    if (sortBy==="competition") return a.competition-b.competition; // 低い方が狙い目
+    return 0;
+  });
+
+  return (
+    <div style={{ minHeight:"100vh", background:C.bg, fontFamily:"'Noto Sans JP','Hiragino Sans',sans-serif", color:C.text, paddingBottom:80 }}>
+      <style>{`@keyframes spin{to{transform:rotate(360deg)}} @keyframes pulse{0%,100%{opacity:0.5;width:30%}50%{opacity:1;width:80%}} *{box-sizing:border-box} input,textarea{outline:none;font-family:inherit} button{cursor:pointer}`}</style>
+
+      {/* ヘッダー */}
+      <div style={{ background:`linear-gradient(135deg,${C.lavBg},${C.blueBg})`, padding:"18px 24px 14px", borderBottom:`1px solid ${C.border}` }}>
+        <div style={{ maxWidth:720, margin:"0 auto", display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+          <div>
+            <div style={{ fontSize:10, color:C.lavDk, fontWeight:700, letterSpacing:"0.15em" }}>📦 NOTE CREATOR v3</div>
+            <h1 style={{ fontSize:19, fontWeight:900, margin:"2px 0 0" }}>noteカテゴリ分析 × AI記事ライター</h1>
+            <p style={{ fontSize:11, color:C.mid, margin:"2px 0 0" }}>note公式30万件データ分析 × AIで記事全自動生成</p>
+          </div>
+          {apiKey && (
+            <button onClick={() => { setApiKey(""); reset(); }} style={{ fontSize:11, padding:"5px 12px", borderRadius:8, background:"rgba(255,255,255,0.6)", border:`1px solid ${C.lav}`, color:C.lavDk, fontFamily:"inherit" }}>
+              🔑 APIキー変更
+            </button>
+          )}
+        </div>
+      </div>
+
+      <div style={{ maxWidth:720, margin:"0 auto", padding:"20px 16px" }}>
+
+        {/* APIキー未設定 */}
+        {!apiKey && (
+          <div style={{ background:C.white, border:`2px solid ${C.lav}`, borderRadius:18, padding:28, textAlign:"center" }}>
+            <div style={{ fontSize:40, marginBottom:10 }}>🔑</div>
+            <h2 style={{ fontSize:17, fontWeight:800, margin:"0 0 8px" }}>Anthropic APIキーを入力してください</h2>
+            <p style={{ fontSize:13, color:C.mid, margin:"0 0 20px", lineHeight:1.8 }}>
+              <a href="https://console.anthropic.com/" target="_blank" rel="noopener noreferrer" style={{ color:C.lavDk, fontWeight:700 }}>console.anthropic.com</a> でAPIキーを取得してください。<br/>
+              <span style={{ fontSize:11, color:C.soft }}>※ 入力したAPIキーはこの画面のみで使用されます</span>
+            </p>
+            <input type="password" placeholder="sk-ant-api03-..." value={apiKey} onChange={e=>setApiKey(e.target.value)}
+              style={{ width:"100%", border:`1.5px solid ${C.lav}`, borderRadius:12, padding:"12px 16px", fontSize:14, background:"#F7F9FF", marginBottom:14, textAlign:"center" }} />
+            <div style={{ background:C.lavBg, borderRadius:12, padding:"14px 18px", fontSize:12, color:C.mid, textAlign:"left", lineHeight:1.9 }}>
+              <b style={{ color:C.lavDk }}>APIキーの取得手順：</b><br/>
+              1. console.anthropic.com にアクセス・ログイン<br/>
+              2. 左メニュー「API Keys」→「Create Key」<br/>
+              3. 「sk-ant-...」から始まるキーをコピーして上に貼り付け
+            </div>
+          </div>
+        )}
+
+        {apiKey && (
+          <>
+            <Steps current={step} />
+
+            {err && (
+              <div style={{ background:"#FFF0F0", border:"1px solid #ffaaaa", borderRadius:12, padding:"12px 16px", marginBottom:16, fontSize:13, color:"#cc3333", whiteSpace:"pre-wrap" }}>
+                ⚠️ {err}
+              </div>
+            )}
+
+            {/* ══ STEP 0: カテゴリ分析 ══ */}
+            {step===0 && (
+              <div>
+                {/* リアルタイムトレンド分析パネル */}
+                <div style={{ background:`linear-gradient(135deg,${C.goldBg},${C.peachBg})`, border:`1px solid ${C.gold}`, borderRadius:14, padding:"14px 18px", marginBottom:16 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:10 }}>
+                    <div>
+                      <div style={{ fontSize:12, fontWeight:800, color:C.goldDk }}>🔍 AIリアルタイムトレンド分析</div>
+                      {lastUpdated && <div style={{ fontSize:10, color:C.soft, marginTop:2 }}>最終更新: {lastUpdated.toLocaleTimeString("ja-JP")}</div>}
+                    </div>
+                    <button onClick={analyzeLatestTrends} disabled={trendLoading} style={{ padding:"7px 14px", borderRadius:20, border:`1.5px solid ${C.goldDk}`, background:trendLoading?"#f5e9c0":C.goldDk, color:trendLoading?C.goldDk:"#fff", fontSize:11, fontWeight:700, cursor:trendLoading?"wait":"pointer", fontFamily:"inherit", display:"flex", alignItems:"center", gap:6 }}>
+                      {trendLoading && <span style={{ width:10, height:10, borderRadius:"50%", border:"2px solid rgba(0,0,0,0.2)", borderTopColor:C.goldDk, display:"inline-block", animation:"spin 0.7s linear infinite" }} />}
+                      {trendLoading ? "分析中..." : trendData ? "🔄 再分析" : "⚡ 今すぐ分析"}
+                    </button>
+                  </div>
+                  {trendError && <div style={{ fontSize:11, color:"#cc3333", marginBottom:8 }}>⚠️ {trendError}</div>}
+                  {!trendData && !trendLoading && (
+                    <div style={{ textAlign:"center", padding:"16px 0", color:C.goldDk, fontSize:12 }}>
+                      <div style={{ fontSize:28, marginBottom:6 }}>🤖</div>
+                      ボタンを押すとAIがWeb検索で今日のnoteトレンドをリアルタイム分析します
+                    </div>
+                  )}
+                  {trendLoading && (
+                    <div style={{ textAlign:"center", padding:"16px 0", color:C.goldDk, fontSize:12 }}>
+                      <div style={{ fontSize:11, marginBottom:8 }}>Web検索でnoteの最新トレンドを取得中...</div>
+                      <div style={{ height:4, background:"#ffe8a0", borderRadius:4, overflow:"hidden" }}>
+                        <div style={{ height:"100%", width:"60%", background:C.goldDk, borderRadius:4, animation:"pulse 1.5s ease-in-out infinite" }} />
+                      </div>
+                    </div>
+                  )}
+                  {trendData && !trendLoading && (
+                    <div>
+                      <div style={{ background:"rgba(255,255,255,0.8)", borderRadius:10, padding:"8px 12px", marginBottom:10, fontSize:12, color:C.goldDk, fontWeight:700 }}>
+                        📌 {trendData.summary}
+                      </div>
+                      <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:6 }}>
+                        {Object.entries(trendData.categories || {}).slice(0,4).map(([id, d]) => {
+                          const cat = CATEGORIES.find(c=>c.id===id);
+                          if (!cat) return null;
+                          const signalColor = d.signal==="上昇" ? C.mintDk : d.signal==="下降" ? C.redDk : C.goldDk;
+                          return (
+                            <div key={id} onClick={() => setCat(cat)} style={{ background:"rgba(255,255,255,0.7)", borderRadius:10, padding:"8px 10px", cursor:"pointer", border:`1.5px solid ${trendData.hotCategory===id?"#C49A00":"transparent"}` }}>
+                              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:4 }}>
+                                <span style={{ fontSize:12 }}>{cat.icon} <b style={{ fontSize:11 }}>{cat.label.split("・")[0]}</b></span>
+                                <span style={{ fontSize:10, color:signalColor, fontWeight:700 }}>{d.signal==="上昇"?"↑":d.signal==="下降"?"↓":"→"} {d.trendScore}/10</span>
+                              </div>
+                              <div style={{ fontSize:10, color:C.mid }}>{(d.hotTopics||[]).join(" / ")}</div>
+                              {trendData.hotCategory===id && <div style={{ fontSize:9, color:C.goldDk, fontWeight:700, marginTop:4 }}>⭐ 今一番のおすすめ</div>}
+                            </div>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </div>
+
+                {/* 稼ぐコツ：折りたたみパネル */}
+                <TipsPanel avgPrice={category?.avgPrice} />
+
+                {/* ソートボタン */}
+                <div style={{ display:"flex", gap:8, marginBottom:14, alignItems:"center" }}>
+                  <span style={{ fontSize:12, color:C.mid, fontWeight:700 }}>並び替え：</span>
+                  {[
+                    { key:"growth", label:"🚀 成長率順" },
+                    { key:"demand", label:"🔥 需要順" },
+                    { key:"competition", label:"💡 穴場順" },
+                  ].map(s => (
+                    <button key={s.key} onClick={() => setSortBy(s.key)} style={{ padding:"6px 12px", borderRadius:20, fontSize:11, fontWeight:700, border:`1.5px solid ${sortBy===s.key?C.lavDk:C.border}`, background:sortBy===s.key?C.lavBg:C.white, color:sortBy===s.key?C.lavDk:C.mid, fontFamily:"inherit" }}>
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+
+                {/* カテゴリカード */}
+                <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:16 }}>
+                  {sortedCats.map(cat => (
+                    <div key={cat.id} onClick={() => setCat(category===cat?null:cat)}
+                      style={{ background:C.white, border:`2px solid ${category===cat?C.lavDk:C.border}`, borderRadius:16, padding:"14px 16px", cursor:"pointer", transition:"all 0.15s", boxShadow:category===cat?`0 0 0 3px ${C.lavBg}`:"none" }}>
+                      <div style={{ display:"flex", alignItems:"flex-start", gap:12 }}>
+                        <span style={{ fontSize:28, lineHeight:1 }}>{cat.icon}</span>
+                        <div style={{ flex:1 }}>
+                          <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6, flexWrap:"wrap" }}>
+                            <span style={{ fontSize:14, fontWeight:800 }}>{cat.label}</span>
+                            <span style={{ fontSize:10, padding:"2px 8px", borderRadius:20, background:cat.badgeBg, color:cat.badgeColor, fontWeight:700, whiteSpace:"nowrap" }}>{cat.badge}</span>
+                          </div>
+                          <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr 1fr", gap:8, marginBottom:8 }}>
+                            <div>
+                              <div style={{ fontSize:9, color:C.soft, marginBottom:3 }}>需要</div>
+                              <ScoreBar score={cat.demand} color={C.peachDk} />
+                            </div>
+                            <div>
+                              <div style={{ fontSize:9, color:C.soft, marginBottom:3 }}>競合（少ない=◎）</div>
+                              <ScoreBar score={cat.competition} color={C.red} />
+                            </div>
+                            <div>
+                              <div style={{ fontSize:9, color:C.soft, marginBottom:3 }}>成長率</div>
+                              <span style={{ fontSize:13, fontWeight:800, color:C.mintDk }}>{cat.growth}</span>
+                            </div>
+                          </div>
+                          <div style={{ fontSize:11, color:C.mid, lineHeight:1.6 }}>{cat.insight}</div>
+                          {trendData && trendData.categories && trendData.categories[cat.id] && (
+                            <div style={{ marginTop:8, display:"flex", gap:6, alignItems:"center", flexWrap:"wrap" }}>
+                              <span style={{ fontSize:10, padding:"2px 8px", borderRadius:20,
+                                background: trendData.categories[cat.id].signal==="上昇" ? C.mintBg : trendData.categories[cat.id].signal==="下降" ? C.redBg : C.goldBg,
+                                color: trendData.categories[cat.id].signal==="上昇" ? C.mintDk : trendData.categories[cat.id].signal==="下降" ? C.redDk : C.goldDk,
+                                fontWeight:700 }}>
+                                {trendData.categories[cat.id].signal==="上昇"?"🔥 上昇中":trendData.categories[cat.id].signal==="下降"?"↓ 下降中":"→ 安定"}
+                              </span>
+                              <span style={{ fontSize:10, color:C.soft }}>AIトレンドスコア: <b style={{ color:C.text }}>{trendData.categories[cat.id].trendScore}/10</b></span>
+                              {(trendData.categories[cat.id].hotTopics||[]).map(t=>(
+                                <span key={t} style={{ fontSize:10, padding:"1px 7px", borderRadius:10, background:C.lavBg, color:C.lavDk }}>{t}</span>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                        <div style={{ textAlign:"right", flexShrink:0 }}>
+                          <div style={{ fontSize:10, color:C.soft }}>平均価格</div>
+                          <div style={{ fontSize:16, fontWeight:900, color:C.peachDk }}>{fmt(cat.avgPrice)}</div>
+                        </div>
+                      </div>
+
+                      {/* 展開：売れてるトピック */}
+                      {category===cat && (
+                        <div style={{ marginTop:12, paddingTop:12, borderTop:`1px dashed ${C.border}` }}>
+                          <div style={{ fontSize:11, fontWeight:700, color:C.lavDk, marginBottom:8 }}>🔥 今売れてるトピック例</div>
+                          <div style={{ display:"flex", flexWrap:"wrap", gap:6, marginBottom:10 }}>
+                            {cat.hotTopics.map(t => (
+                              <span key={t} style={{ fontSize:11, padding:"3px 10px", borderRadius:20, background:C.lavBg, color:C.lavDk, border:`1px solid ${C.lav}` }}>{t}</span>
+                            ))}
+                          </div>
+                          <div style={{ fontSize:11, fontWeight:700, color:C.goldDk, marginBottom:6 }}>📝 売れるタイトルパターン</div>
+                          {cat.titlePatterns.map(p => (
+                            <div key={p} style={{ fontSize:11, color:C.mid, padding:"4px 10px", background:C.goldBg, borderRadius:8, marginBottom:4 }}>「{p}」</div>
+                          ))}
+                        </div>
+                      )}
+                    </div>
+                  ))}
+                </div>
+
+                <Btn label="✨ このカテゴリでAI企画を5つ生成する →" onClick={step0} disabled={!category} loading={busy} />
+              </div>
+            )}
+
+            {/* ══ STEP 1: 企画選択 ══ */}
+            {step===1 && (
+              <div>
+                <div style={{ background:C.white, border:`1px solid ${C.border}`, borderRadius:18, padding:22, marginBottom:12 }}>
+                  <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:4 }}>
+                    <span style={{ fontSize:22 }}>{category.icon}</span>
+                    <h2 style={{ fontSize:16, fontWeight:800, margin:0 }}>企画を1つ選んでください</h2>
+                  </div>
+                  <p style={{ fontSize:12, color:C.mid, margin:"0 0 16px" }}>「{category.label}」カテゴリ・成長率{category.growth}・平均価格{fmt(category.avgPrice)}</p>
+                  <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                    {ideas.map((idea,i) => (
+                      <div key={i} onClick={() => setChosen(chosen===idea?null:idea)}
+                        style={{ padding:"14px 16px", borderRadius:14, cursor:"pointer", border:`1.5px solid ${chosen===idea?C.lav:C.border}`, background:chosen===idea?C.lavBg:"#FAFBFF" }}>
+                        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:6 }}>
+                          <div style={{ fontWeight:700, fontSize:14, flex:1, lineHeight:1.5 }}>{idea.title}</div>
+                          <span style={{ fontSize:15, fontWeight:900, color:C.peachDk, marginLeft:12, flexShrink:0 }}>{fmt(idea.price)}</span>
+                        </div>
+                        <div style={{ fontSize:12, color:C.mid, marginBottom:8, lineHeight:1.6 }}>{idea.hook}</div>
+                        <div style={{ display:"flex", gap:6, flexWrap:"wrap" }}>
+                          <span style={{ fontSize:10, padding:"2px 8px", borderRadius:20, background:C.blueBg, color:C.blueDk }}>👤 {idea.target}</span>
+                          {idea.difficulty && <span style={{ fontSize:10, padding:"2px 8px", borderRadius:20, background:C.mintBg, color:C.mintDk }}>📊 {idea.difficulty}</span>}
+                        </div>
+                        {chosen===idea && (
+                          <div style={{ marginTop:10, padding:"8px 12px", background:C.white, borderRadius:8, borderLeft:`3px solid ${C.lav}`, fontSize:12, color:C.lavDk }}>
+                            ✦ {idea.sellPoint}
+                          </div>
+                        )}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+                <div style={{ display:"flex", gap:10 }}>
+                  <BackBtn onClick={() => { setStep(0); setIdeas([]); }} />
+                  <div style={{ flex:1 }}><Btn label="📝 この企画で構成を自動生成する →" onClick={step1} disabled={!chosen} loading={busy} /></div>
+                </div>
+              </div>
+            )}
+
+            {/* ══ STEP 2: 構成確認 ══ */}
+            {step===2 && (
+              <div>
+                <div style={{ background:C.white, border:`1px solid ${C.border}`, borderRadius:18, padding:22, marginBottom:12 }}>
+                  <h2 style={{ fontSize:16, fontWeight:800, margin:"0 0 4px" }}>🗂️ 構成の確認</h2>
+                  <p style={{ fontSize:13, color:C.mid, margin:"0 0 16px" }}>全{sections.length}章を1章ずつ順番に生成（途中切れなし）</p>
+                  <div style={{ display:"flex", flexDirection:"column", gap:8, marginBottom:16 }}>
+                    {sections.map((s,i) => (
+                      <div key={s.id} style={{ display:"flex", gap:10, alignItems:"flex-start", background:s.type==="lead"?C.blueBg:C.lavBg, borderRadius:10, padding:"10px 14px" }}>
+                        <div style={{ width:22, height:22, borderRadius:"50%", background:s.type==="lead"?C.blueDk:C.lavDk, color:"#fff", fontSize:10, fontWeight:800, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}>{i+1}</div>
+                        <div style={{ flex:1 }}>
+                          <div style={{ fontWeight:700, fontSize:13 }}>{s.heading}</div>
+                          <div style={{ fontSize:11, color:C.mid, marginTop:2 }}>{s.points.join(" / ")}</div>
+                        </div>
+                        {s.type==="lead" && <span style={{ fontSize:10, padding:"2px 7px", borderRadius:10, background:C.blueDk, color:"#fff", fontWeight:700, flexShrink:0 }}>無料</span>}
+                      </div>
+                    ))}
+                  </div>
+                  <div style={{ background:C.mintBg, borderRadius:10, padding:"10px 14px", fontSize:12, color:C.mintDk, marginBottom:16 }}>
+                    ✅ 1章ごとに分割生成するので途中切れなし　⏱ 目安3〜5分
+                  </div>
+                  <Btn label={`✍️ 全${sections.length}章を生成する →`} onClick={step2} loading={busy} />
+                </div>
+                <BackBtn onClick={() => setStep(1)} label="← 企画に戻る" />
+              </div>
+            )}
+
+            {/* ══ STEP 3: 本文 ══ */}
+            {step===3 && (
+              <div>
+                <div style={{ background:C.white, border:`1px solid ${C.border}`, borderRadius:18, padding:22, marginBottom:12 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:14 }}>
+                    <h2 style={{ fontSize:16, fontWeight:800, margin:0 }}>✍️ 本文の確認・編集</h2>
+                    <div style={{ padding:"5px 12px", borderRadius:10, background:wc>=2000?C.mintBg:C.peachBg, color:wc>=2000?C.mintDk:C.peachDk, fontSize:12, fontWeight:700 }}>{wc.toLocaleString()}文字</div>
+                  </div>
+                  {busy && (
+                    <div style={{ marginBottom:14 }}>
+                      <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:C.mid, marginBottom:6 }}>
+                        <span>章を生成中...</span><span>{prog.cur}/{prog.total}章</span>
+                      </div>
+                      <div style={{ height:7, background:"#E8EFFE", borderRadius:4, overflow:"hidden" }}>
+                        <div style={{ height:"100%", width:`${prog.total>0?(prog.cur/prog.total)*100:0}%`, background:`linear-gradient(90deg,${C.lav},${C.mint})`, borderRadius:4, transition:"width 0.4s" }} />
+                      </div>
+                    </div>
+                  )}
+                  {!busy && (
+                    <div style={{ background:C.peachBg, borderRadius:10, padding:"10px 14px", marginBottom:12, fontSize:12, color:C.peachDk }}>
+                      💡 体験談・具体的な数字を5〜10カ所追記すると成約率が2〜3倍に上がります
+                    </div>
+                  )}
+                  <textarea value={body} onChange={e=>setBody(e.target.value)} rows={18} style={{ width:"100%", border:`1px solid ${C.border}`, borderRadius:10, padding:"12px 14px", fontSize:12, lineHeight:1.8, background:"#F7F9FF", resize:"vertical" }} />
+                </div>
+                <div style={{ display:"flex", gap:10 }}>
+                  <BackBtn onClick={() => setStep(2)} />
+                  <div style={{ flex:1 }}><Btn label="🎁 販売設定を自動生成する →" onClick={step3} disabled={!body||busy} loading={busy} /></div>
+                </div>
+              </div>
+            )}
+
+            {/* ══ STEP 4: 販売設定 ══ */}
+            {step===4 && (
+              <div>
+                <div style={{ background:C.white, border:`1px solid ${C.border}`, borderRadius:18, padding:22, marginBottom:12 }}>
+                  <h2 style={{ fontSize:16, fontWeight:800, margin:"0 0 18px" }}>🎀 販売設定</h2>
+                  {[{label:"📌 タイトル",val:title,set:setTitle,big:true},{label:"✨ キャッチコピー",val:catchCopy,set:setCatch},{label:"🏷️ ハッシュタグ",val:hashtags,set:setTags}].map(f => (
+                    <div key={f.label} style={{ marginBottom:14 }}>
+                      <div style={{ fontSize:12, fontWeight:700, color:C.mid, marginBottom:6 }}>{f.label}</div>
+                      <input value={f.val} onChange={e=>f.set(e.target.value)} style={{ width:"100%", border:`1px solid ${C.border}`, borderRadius:10, padding:"10px 14px", fontSize:f.big?14:13, fontWeight:f.big?700:400, background:"#F7F9FF" }} />
+                    </div>
+                  ))}
+                  <div style={{ marginBottom:18 }}>
+                    <div style={{ fontSize:12, fontWeight:700, color:C.mid, marginBottom:6 }}>💰 販売価格</div>
+                    <div style={{ background:C.goldBg, border:`1px solid ${C.gold}`, borderRadius:10, padding:"8px 14px", fontSize:11, color:C.goldDk, marginBottom:10 }}>
+                      📊 このカテゴリの平均価格：{fmt(category.avgPrice)}（実用ノウハウ系全体平均：¥1,842）
+                    </div>
+                    <div style={{ display:"grid", gridTemplateColumns:"repeat(4,1fr)", gap:8 }}>
+                      {[500,980,1980,4980].map((p,i) => (
+                        <button key={p} onClick={() => setPrice(p)} style={{ padding:"10px 6px", borderRadius:12, fontFamily:"inherit", border:`1.5px solid ${price===p?C.peach:C.border}`, background:price===p?C.peachBg:C.white, textAlign:"center" }}>
+                          <div style={{ fontSize:15, fontWeight:900, color:price===p?C.peachDk:C.text }}>{fmt(p)}</div>
+                          <div style={{ fontSize:9, color:C.mid, marginTop:2 }}>{["お試し","スタンダード","プレミアム","スペシャル"][i]}</div>
+                        </button>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* プレビュー */}
+                  <div style={{ background:`linear-gradient(135deg,${C.lavBg},${C.blueBg})`, border:`1px solid ${C.lav}`, borderRadius:14, padding:16, marginBottom:16 }}>
+                    <div style={{ fontSize:10, color:C.lavDk, fontWeight:700, marginBottom:8 }}>📱 noteプレビュー</div>
+                    <div style={{ fontSize:15, fontWeight:800, marginBottom:4, lineHeight:1.5 }}>{title}</div>
+                    {catchCopy && <div style={{ fontSize:13, color:C.mid, marginBottom:8 }}>{catchCopy}</div>}
+                    <div style={{ display:"flex", flexWrap:"wrap", gap:5, marginBottom:10 }}>
+                      {hashtags.split(/\s+/).filter(Boolean).map((t,i) => (
+                        <span key={i} style={{ fontSize:10, padding:"2px 8px", borderRadius:20, background:C.lavBg, color:C.lavDk, border:`1px solid ${C.lav}` }}>{t.startsWith("#")?t:`#${t}`}</span>
+                      ))}
+                    </div>
+                    <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                      <span style={{ fontSize:11, color:C.soft }}>{wc.toLocaleString()}文字 · 手取り{fmt(Math.round(price*0.7))}/件</span>
+                      <div style={{ background:C.peachBg, border:`1.5px solid ${C.peach}`, borderRadius:10, padding:"5px 14px", fontSize:18, fontWeight:900, color:C.peachDk }}>{fmt(price)}</div>
+                    </div>
+                  </div>
+
+                  {[{label:"📌 タイトル",text:title},{label:"✨ キャッチコピー",text:catchCopy},{label:"🏷️ ハッシュタグ",text:hashtags},{label:"📝 本文",text:body,tall:true}].map(({label,text,tall}) => (
+                    <div key={label} style={{ border:`1px solid ${C.border}`, borderRadius:12, padding:"12px 14px", marginBottom:10 }}>
+                      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:8 }}>
+                        <span style={{ fontSize:12, fontWeight:700, color:C.mid }}>{label}</span>
+                        <CopyBtn text={text} />
+                      </div>
+                      <div style={{ background:"#F7F9FF", borderRadius:8, padding:"10px 12px", fontSize:12, lineHeight:1.8, maxHeight:tall?200:60, overflowY:"auto", whiteSpace:"pre-wrap", wordBreak:"break-word" }}>{text||"（未設定）"}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 投稿チェックリスト */}
+                <div style={{ background:C.lavBg, border:`1px solid ${C.lav}`, borderRadius:16, padding:"16px 18px", marginBottom:14 }}>
+                  <div style={{ fontSize:13, fontWeight:800, color:C.lavDk, marginBottom:12 }}>🗒️ note投稿チェックリスト</div>
+                  {["note.com にログインして「新しい投稿」を開く","タイトル・本文をコピーして貼り付ける","「🔒 ここから有料公開」の行に有料ライン区切りを設定する",`価格を ${fmt(price)} に設定する`,"ハッシュタグを設定する","アイキャッチ画像を設定する（Canvaが便利）","「公開する」をクリック！🎉"].map((s,i) => (
+                    <div key={i} style={{ display:"flex", gap:10, marginBottom:7, background:C.white, borderRadius:10, padding:"9px 14px" }}>
+                      <div style={{ width:20, height:20, borderRadius:"50%", background:C.lav, color:"#fff", fontSize:10, fontWeight:800, flexShrink:0, display:"flex", alignItems:"center", justifyContent:"center" }}>{i+1}</div>
+                      <div style={{ fontSize:13 }}>{s}</div>
+                    </div>
+                  ))}
+                </div>
+
+                {/* 稼ぐコツ */}
+                <div style={{ background:C.white, border:`1px solid ${C.border}`, borderRadius:18, padding:22, marginBottom:12 }}>
+                  <h2 style={{ fontSize:15, fontWeight:800, margin:"0 0 14px", color:C.text }}>💡 この記事を売るための集客アクション</h2>
+
+                  {/* 今日やること */}
+                  <div style={{ marginBottom:14 }}>
+                    <div style={{ fontSize:12, fontWeight:800, color:C.mintDk, marginBottom:8 }}>⚡ 公開したら今日中にやること</div>
+                    {[
+                      { action:"Xに「リード文」だけ投稿する", tip:"「全文はnoteで公開中→リンク」と添える。無料部分を見せて興味を引くのが鉄則", icon:"🐦" },
+                      { action:"ハッシュタグ3〜5個をXにも付ける", tip:"noteのハッシュタグとXのハッシュタグは別物。両方に投稿することで露出が2倍になる", icon:"🏷️" },
+                      { action:"Xのプロフィールにnoteリンクを貼る", tip:"フォロワーが増えるたびに自動集客になる。やっていない人が意外と多い", icon:"🔗" },
+                    ].map((item, i) => (
+                      <div key={i} style={{ display:"flex", gap:10, marginBottom:8, background:"#F7FFF9", borderRadius:12, padding:"10px 14px", border:`1px solid ${C.mintBg}` }}>
+                        <span style={{ fontSize:18, flexShrink:0 }}>{item.icon}</span>
+                        <div>
+                          <div style={{ fontSize:13, fontWeight:700, marginBottom:3 }}>{item.action}</div>
+                          <div style={{ fontSize:11, color:C.mid, lineHeight:1.6 }}>{item.tip}</div>
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {/* 売れる記事の絶対法則 */}
+                  <div style={{ marginBottom:14 }}>
+                    <div style={{ fontSize:12, fontWeight:800, color:C.lavDk, marginBottom:8 }}>📖 売れる記事の絶対法則（note公式30万件分析より）</div>
+                    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                      {[
+                        { rule:"文字数より「再現性」", detail:"長い記事より「自分もできそう」と思わせる具体的な手順が売れる。文字数と売上の相関はゼロ", badge:"✅ 確定" },
+                        { rule:"タイトルに数字を入れる", detail:"「副業で稼ぐ方法」より「3ヶ月で月5万円達成した7つの手順」の方が3倍クリックされる", badge:"✅ 確定" },
+                        { rule:"無料部分で9割の価値を見せる", detail:"「有料エリアの前にしっかり価値を伝えることで購入につながる」がnote公式の結論。出し惜しみNG", badge:"✅ 確定" },
+                        { rule:"価格は980〜1,980円が最強", detail:"このカテゴリの平均は" + fmt(category?.avgPrice || 1480) + "。安すぎると「安物」感が出て逆に売れない", badge:"💡 推奨" },
+                      ].map((item, i) => (
+                        <div key={i} style={{ display:"flex", gap:10, background:C.lavBg, borderRadius:10, padding:"10px 14px" }}>
+                          <div style={{ flex:1 }}>
+                            <div style={{ display:"flex", gap:6, alignItems:"center", marginBottom:3 }}>
+                              <span style={{ fontSize:13, fontWeight:700 }}>{item.rule}</span>
+                              <span style={{ fontSize:9, padding:"1px 6px", borderRadius:10, background:C.lav, color:"#fff", fontWeight:700, flexShrink:0 }}>{item.badge}</span>
+                            </div>
+                            <div style={{ fontSize:11, color:C.mid, lineHeight:1.6 }}>{item.detail}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 月1万円ロードマップ */}
+                  <div style={{ marginBottom:14 }}>
+                    <div style={{ fontSize:12, fontWeight:800, color:C.peachDk, marginBottom:8 }}>🗺️ 月1万円までのリアルロードマップ</div>
+                    <div style={{ display:"flex", flexDirection:"column", gap:6 }}>
+                      {[
+                        { phase:"今週", goal:"記事3本公開・X投稿開始", milestone:"初売上（数百円）を体験する", color:C.mintBg, textColor:C.mintDk },
+                        { phase:"1ヶ月後", goal:"記事10本・フォロワー100人", milestone:"月3,000〜10,000円", color:C.blueBg, textColor:C.blueDk },
+                        { phase:"3ヶ月後", goal:"記事30本・フォロワー500人", milestone:"月1〜3万円", color:C.lavBg, textColor:C.lavDk },
+                        { phase:"6ヶ月後", goal:"記事60本・フォロワー1,000人", milestone:"月3〜5万円・メンバーシップ開始", color:C.goldBg, textColor:C.goldDk },
+                      ].map((item, i) => (
+                        <div key={i} style={{ display:"flex", gap:10, alignItems:"center", background:item.color, borderRadius:10, padding:"10px 14px" }}>
+                          <div style={{ width:52, fontSize:10, fontWeight:800, color:item.textColor, flexShrink:0, textAlign:"center" }}>{item.phase}</div>
+                          <div style={{ flex:1 }}>
+                            <div style={{ fontSize:12, fontWeight:700 }}>{item.goal}</div>
+                            <div style={{ fontSize:11, color:C.mid }}>{item.milestone}</div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+
+                  {/* 失敗パターン */}
+                  <div style={{ background:C.redBg, border:`1px solid ${C.red}`, borderRadius:12, padding:"12px 16px" }}>
+                    <div style={{ fontSize:12, fontWeight:800, color:C.redDk, marginBottom:8 }}>⛔ 売れない人がやりがちな失敗パターン</div>
+                    {[
+                      "記事を公開して「あとは待つだけ」にする → noteは検索流入が少ない。自分で集客しないと誰にも見つけてもらえない",
+                      "完璧にしようとして公開しない → 80点の記事を10本 > 100点の記事を1本。まず出すことが最重要",
+                      "1本売れなかったから諦める → 平均して10〜30本公開してようやく安定する。継続が唯一の正解",
+                    ].map((item, i) => (
+                      <div key={i} style={{ fontSize:11, color:C.redDk, padding:"5px 0", borderBottom: i<2 ? `1px dashed ${C.red}` : "none", lineHeight:1.7 }}>
+                        ✗ {item}
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                <button onClick={reset} style={{ width:"100%", padding:"13px", background:C.lavDk, color:"#fff", border:"none", borderRadius:12, fontSize:14, fontWeight:700, fontFamily:"inherit" }}>
+                  ✨ 新しい記事を作る
+                </button>
+              </div>
+            )}
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(React.createElement(window.__AppComponent));
+  </script>
+</body>
+</html>
